@@ -1,0 +1,7 @@
+# So that the computer stays usable.
+[build]
+jobs = 3
+
+# WebAssembly: JavaScript does the catching (crates/rsc-java/src/error.rs), and needs these two for it.
+[target.wasm32-wasip1]
+rustflags = ["-Clink-arg=--export-table", "-Clink-arg=--export=__stack_pointer", "-Clink-arg=-zstack-size=8388608"]

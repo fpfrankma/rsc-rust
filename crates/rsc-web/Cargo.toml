@@ -1,0 +1,16 @@
+[package]
+name = "rsc-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The client and the server for a browser. The page around them is in web/"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rsc-cache = { path = "../rsc-cache" }
+rsc-client = { path = "../rsc-client" }
+rsc-host = { path = "../rsc-host" }
+rsc-proto = { path = "../rsc-proto" }

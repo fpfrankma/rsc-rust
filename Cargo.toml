@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[profile.dev]
+opt-level = 1
+
+# Arithmetic from the originals relies on Java ints wrapping, so match that in every profile.
+[profile.dev.package.rsc-client]
+overflow-checks = false
+
+[profile.dev.package.rsc-java]
+overflow-checks = false
+
+[profile.dev.package.rsc-server]
+overflow-checks = false
+
+[profile.dev.package.rsc-content]
+overflow-checks = false
+
+[profile.release]
+strip = true

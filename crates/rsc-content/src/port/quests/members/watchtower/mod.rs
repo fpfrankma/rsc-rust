@@ -1,0 +1,12 @@
+mod watch_tower_dialogues;
+pub use watch_tower_dialogues::*;
+mod watch_tower_gate_obstacles;
+pub use watch_tower_gate_obstacles::*;
+mod watch_tower_gorad;
+pub use watch_tower_gorad::*;
+mod watch_tower_mechanism;
+pub use watch_tower_mechanism::*;
+mod watch_tower_obstacles;
+pub use watch_tower_obstacles::*;
+mod watch_tower_shaman;
+pub use watch_tower_shaman::*;

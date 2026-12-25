@@ -1,0 +1,12 @@
+# third-party source and Jagex-owned data: local only, never committed
+/reference/
+/cache/
+*.jag
+*.mem
+*.orsc
+# build output and local state
+/target/
+*.db
+*.log
+__pycache__/
+*.stackdump

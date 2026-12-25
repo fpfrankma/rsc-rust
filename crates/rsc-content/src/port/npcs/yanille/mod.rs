@@ -1,0 +1,16 @@
+mod bartender_dragon_inn;
+pub use bartender_dragon_inn::*;
+mod colonel_radick;
+pub use colonel_radick::*;
+mod frenita;
+pub use frenita::*;
+mod head_wizard;
+pub use head_wizard::*;
+mod magic_store_owner;
+pub use magic_store_owner::*;
+mod sidney_smith;
+pub use sidney_smith::*;
+mod sigbert_the_adventurer;
+pub use sigbert_the_adventurer::*;
+mod wizard_frumscone;
+pub use wizard_frumscone::*;

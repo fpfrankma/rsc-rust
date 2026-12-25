@@ -1,0 +1,7 @@
+# Two new players arrive, choose a look and see each other.
+join 0 alice
+tick 2
+join 1 bob
+tick 3
+drop 1
+tick 3

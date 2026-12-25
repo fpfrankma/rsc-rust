@@ -1,0 +1,11 @@
+[package]
+name = "rsc-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Runs the server: connections, logins and saved accounts"
+
+[dependencies]
+rsc-content = { path = "../rsc-content" }
+rsc-proto = { path = "../rsc-proto" }

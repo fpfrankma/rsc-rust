@@ -1,0 +1,12 @@
+[package]
+name = "rsc-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rsc-cache = { path = "../rsc-cache" }
+rsc-client = { path = "../rsc-client" }
+rsc-host = { path = "../rsc-host" }
+rsc-proto = { path = "../rsc-proto" }

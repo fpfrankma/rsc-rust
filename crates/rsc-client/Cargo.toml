@@ -1,0 +1,10 @@
+[package]
+name = "rsc-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rsc-cache = { path = "../rsc-cache" }
+rsc-proto = { path = "../rsc-proto" }

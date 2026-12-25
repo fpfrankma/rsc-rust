@@ -1,0 +1,12 @@
+mod shilo_village_mosol_rei;
+pub use shilo_village_mosol_rei::*;
+mod shilo_village_nazastarool;
+pub use shilo_village_nazastarool::*;
+mod shilo_village_objects;
+pub use shilo_village_objects::*;
+mod shilo_village_tomb_dolmen;
+pub use shilo_village_tomb_dolmen::*;
+mod shilo_village_trufitus_inv_use;
+pub use shilo_village_trufitus_inv_use::*;
+mod shilo_village_utils;
+pub use shilo_village_utils::*;

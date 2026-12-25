@@ -1,0 +1,10 @@
+mod legends_quest_cave_agility;
+pub use legends_quest_cave_agility::*;
+mod legends_quest_dark_metal_gate;
+pub use legends_quest_dark_metal_gate::*;
+mod legends_quest_game_objects;
+pub use legends_quest_game_objects::*;
+mod legends_quest_gates;
+pub use legends_quest_gates::*;
+mod legends_quest_wall_objects;
+pub use legends_quest_wall_objects::*;

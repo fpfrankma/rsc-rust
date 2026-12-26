@@ -12,8 +12,11 @@
     canvas { width: min(100vw, 100vh * 512 / 346); image-rendering: pixelated; visibility: hidden; }
     .playing canvas { visibility: visible; }
     .playing p { display: none; }
+    output { position: fixed; top: 0; padding: .3em .6em; background: #600; pointer-events: none; }
+    output:empty { display: none; }
 </style>
 <canvas width="512" height="346"></canvas>
 <p>Loading…</p>
+<output></output>
 <script type="module" src="page.mjs"></script>
 </html>

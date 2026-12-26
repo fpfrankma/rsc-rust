@@ -17,6 +17,7 @@ use std::{
     error::Error,
     fs,
     path::{Path, PathBuf},
+    process::ExitCode,
     sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{Receiver, channel}},
     thread::{self, JoinHandle, sleep},
     time::{Duration, Instant, SystemTime},
@@ -154,13 +155,24 @@ fn load(port: u16, modulus: Number, exponent: Number, members: bool, cache: &Pat
     Game::load(setup, |name| Ok(Archive::from_file(&fs::read(cache.join(name))?)?))
 }
 
+/// The error as a text, and not as Rust shows it for looking into.
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 #[cfg(not(windows))]
-fn main() -> Result<(), Box<dyn Error>> {
+fn run() -> Result<(), Box<dyn Error>> {
     Err("the window is only written for Windows so far; web/build.sh makes the one for a browser, which has the server in it too".into())
 }
 
 #[cfg(windows)]
-fn main() -> Result<(), Box<dyn Error>> {
+fn run() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (solo, settings) = if args.first().is_some_and(|arg| arg == "solo") {
         let (solo, settings) = Solo::start(args.get(1).map(Path::new))?;

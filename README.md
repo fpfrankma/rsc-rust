@@ -45,6 +45,13 @@ accounts folder (normally `cache/accounts` for the server or `cache/solo` for so
 problem, restart with the same folder. The server loads the recovery copy first and retries the save automatically.
 If it reports that the recovery copy also failed, the latest changes may be lost. Files ending in `.new` can be incomplete.
 
+If `1.account` turns out to be newer than its recovery copy, because an older version of the server ran in between, the
+newer one is used and the copy is kept as `1.account.recovery.old1`. The server doesn't start with a damaged recovery
+copy, and names the file.
+
+In the browser, the game goes on when a save fails. It shows a warning and tries again until the save works, so keep the
+page open until the warning is gone.
+
 ## State
 
 What has been compared and what has not is in [PLAN.md](PLAN.md). [LEDGER.md](LEDGER.md) lists how much of the

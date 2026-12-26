@@ -3,7 +3,7 @@
 //! It takes commands while it runs: `register <name> <password>`, `players` and `stop`.
 
 use rsc_host::{Host, files::Folder, tcp::{Settings, serve}};
-use std::{error::Error, fs, sync::{atomic::{AtomicBool, Ordering}, mpsc}, thread};
+use std::{error::Error, fs, process::ExitCode, sync::{atomic::{AtomicBool, Ordering}, mpsc}, thread};
 
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -37,7 +37,18 @@ fn command(host: &Host, line: &str) {
     }
 }
 
-fn main() -> Result<(), Box<dyn Error>> {
+/// The error as a text, and not as Rust shows it for looking into.
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
     let path = std::env::args().nth(1).unwrap_or("cache/host.conf".into());
     let text = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
     let settings = Settings::parse(&text).map_err(|error| format!("{path}: {error}"))?;

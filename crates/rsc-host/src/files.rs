@@ -27,6 +27,28 @@ pub fn read_keys(text: &str) -> Result<(Key, Key), String> {
     Ok((Key { exponent: number("public")?, modulus: modulus.clone() }, Key { exponent: number("private")?, modulus }))
 }
 
+/// Whether an account's file knows of a later login than its recovery file, or is another player's. Then a server that knows
+/// nothing of recovery files has run since. The files' times would not do: they may change when somebody copies the folder.
+fn is_newer(account: &Path, recovery: &Account) -> bool {
+    let account = fs::read_to_string(account).ok().and_then(|text| Account::read(&text).ok());
+    account.is_some_and(|a| a.created != recovery.created || a.last_login > recovery.last_login)
+}
+
+/// Gives a recovery file a name under which it is kept but not loaded.
+fn set_aside(recovery: &Path) -> io::Result<PathBuf> {
+    let mut number = 1;
+    loop {
+        let mut aside = recovery.as_os_str().to_owned();
+        aside.push(format!(".old{number}"));
+        let aside = PathBuf::from(aside);
+        if !aside.try_exists()? {
+            fs::rename(recovery, &aside)?;
+            return Ok(aside);
+        }
+        number += 1;
+    }
+}
+
 impl Folder {
     pub fn open(path: &Path) -> io::Result<Self> {
         fs::create_dir_all(path)?;
@@ -37,11 +59,21 @@ impl Folder {
             let Some(number) = name.to_str().and_then(|s| s.strip_suffix(".account.recovery")) else { continue };
             // Only restore the exact name we can retire on success (e.g. 1, never 01).
             let Some(id) = number.parse::<i32>().ok().filter(|id| id.to_string() == number) else { continue };
+            let recovery = file.path();
+            let explain = |error: io::Error| io::Error::new(error.kind(), format!(
+                "cannot use the recovery file {}: {error}. To start with the last save that worked, move it to another folder",
+                recovery.display(),
+            ));
             // Only a complete snapshot published by finish is authoritative. Never use a partial .new file.
-            let text = fs::read_to_string(file.path())?;
-            let account = Account::read(&text).ok().filter(|a| a.write() == text).ok_or_else(|| {
-                io::Error::new(io::ErrorKind::InvalidData, format!("incomplete recovery file {}", file.path().display()))
-            })?;
+            let text = fs::read_to_string(&recovery).map_err(explain)?;
+            let account = Account::read(&text).ok().filter(|a| a.write() == text)
+                .ok_or_else(|| explain(io::Error::new(io::ErrorKind::InvalidData, "it is damaged")))?;
+            // Neither version may be lost.
+            if is_newer(&path.join(format!("{id}.account")), &account) {
+                let aside = set_aside(&recovery).map_err(explain)?;
+                eprintln!("{id}.account is newer than its recovery file, which is now {}", aside.display());
+                continue;
+            }
             unsaved.insert(id, account);
         }
         Ok(Self { path: path.into(), unsaved })
@@ -218,7 +250,37 @@ mod tests {
         assert_eq!(Folder::open(&path).unwrap().accounts().unwrap(), [(1, player("Oak"))]);
         fs::write(path.join("1.account.recovery"), "username\tElm\n").unwrap();
         assert!(matches!(Folder::open(&path), Err(error) if error.kind() == io::ErrorKind::InvalidData));
+        fs::remove_file(path.join("1.account.recovery")).unwrap();
+        fs::create_dir(path.join("1.account.recovery")).unwrap();
+        assert!(Folder::open(&path).err().unwrap().to_string().contains("1.account.recovery"));
         assert_eq!(saved(&path, "1.account"), player("Oak"));
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn a_newer_save_is_not_replaced_by_an_older_recovery_file() {
+        let path = std::env::temp_dir().join(format!("rsc-host-{}", secret()));
+        let mut folder = Folder::open(&path).unwrap();
+        let known = |name: &str, created, last_login| Account { created, last_login, ..player(name) };
+        let write = |name: &str, account: &Account| fs::write(path.join(name), account.write()).unwrap();
+        // Oak played on without the recovery file, and then somebody else got the number.
+        for (newer, aside) in [(known("Oak", 1, 8), "1.account.recovery.old1"), (known("Elm", 5, 0), "1.account.recovery.old2")] {
+            write("1.account.recovery", &known("Oak", 1, 7));
+            write("1.account", &newer);
+            folder = Folder::open(&path).unwrap();
+            assert_eq!(folder.accounts().unwrap(), [(1, newer)]);
+            assert_eq!(saved(&path, aside), known("Oak", 1, 7));
+            assert!(!path.join("1.account.recovery").exists());
+        }
+        // The usual case: saved in the same visit or an earlier one, or not to be read at all. The files' order does not matter.
+        for older in [known("Old", 1, 7).write(), known("Old", 1, 6).write(), "male\tmaybe".into()] {
+            write("1.account.recovery", &known("Birch", 1, 7));
+            fs::write(path.join("1.account"), older).unwrap();
+            folder = Folder::open(&path).unwrap();
+            assert_eq!(folder.accounts().unwrap(), [(1, known("Birch", 1, 7))]);
+        }
+        folder.save(vec![]).unwrap();
+        assert_eq!(saved(&path, "1.account"), known("Birch", 1, 7));
         fs::remove_dir_all(path).unwrap();
     }
 

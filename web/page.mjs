@@ -124,6 +124,7 @@ async function main() {
             if (data.ready) resolve(data.ready);
             if (data.to === client && data.bytes) game.give("client_receive", data.bytes);
             if (data.over === client && client) game.exports.client_over();
+            if (data.warning !== undefined) document.querySelector("output").textContent = data.warning;
             if (data.problem) {
                 failed = true;
                 say(data.problem);

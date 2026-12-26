@@ -119,7 +119,7 @@ impl Client {
 }
 
 /// Runs the server until `go_on`, which is asked about a hundred times a second, says no. `ready` is told the port and the
-/// public key once clients can come.
+/// public key once clients can come. Returns an error if any final account save failed, even if a recovery copy was made.
 pub fn serve(settings: &Settings, ready: impl FnOnce(u16, &Key), mut go_on: impl FnMut(&Host) -> bool) -> Result<(), Box<dyn Error>> {
     let mut folder = Folder::open(&settings.accounts)?;
     let (public, private) = folder.keys()?;
@@ -131,12 +131,6 @@ pub fn serve(settings: &Settings, ready: impl FnOnce(u16, &Key), mut go_on: impl
 
     let mut clients: Vec<Client> = Vec::new();
     let mut due = Instant::now();
-    let mut save = |host: &Host| {
-        if let Err(error) = folder.save(host.changed()) {
-            eprintln!("Could not save accounts, trying again soon: {error}");
-        }
-        problems().iter().for_each(|problem| eprintln!("{problem}"));
-    };
     while go_on(&host) {
         while let Ok((stream, from)) = listener.accept() {
             if stream.set_nonblocking(true).and(stream.set_nodelay(true)).is_ok() {
@@ -146,15 +140,20 @@ pub fn serve(settings: &Settings, ready: impl FnOnce(u16, &Key), mut go_on: impl
         let now = Instant::now();
         if now >= due {
             host.tick();
-            save(&host);
+            if let Err(error) = folder.save(host.changed()) {
+                eprintln!("Could not save accounts, trying again soon: {error}");
+            }
+            problems().iter().for_each(|problem| eprintln!("{problem}"));
             due = if now > due + TICK * MAX_BEHIND { now } else { due } + TICK;
         }
         clients.retain_mut(|client| client.serve(&host));
         thread::sleep(due.saturating_duration_since(Instant::now()).min(Duration::from_millis(10)));
     }
     host.stop();
-    save(&host);
+    let result = folder.finish(host.changed());
+    problems().iter().for_each(|problem| eprintln!("{problem}"));
     clients.retain_mut(|client| client.serve(&host));
+    result?;
     Ok(())
 }
 

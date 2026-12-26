@@ -100,7 +100,7 @@ fn handle(game: &mut Game, events: &Receiver<Event>) -> bool {
 /// A server that only this program knows of, in a thread of its own.
 struct Solo {
     stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
+    thread: Option<JoinHandle<Result<(), String>>>,
 }
 
 impl Solo {
@@ -114,26 +114,35 @@ impl Solo {
         let members = settings.members;
         let stop = Arc::new(AtomicBool::new(false));
         let (sender, ready) = channel();
-        let (failed, stopped) = (sender.clone(), stop.clone());
+        let stopped = stop.clone();
         let thread = thread::Builder::new().name("server".into()).spawn(move || {
-            let tell = |port, key: &RsaKey| drop(sender.send(Ok((port, key.clone()))));
-            if let Err(error) = tcp::serve(&settings, tell, |_| !stopped.load(Ordering::Relaxed)) {
-                drop(failed.send(Err(error.to_string())));
-            }
+            let tell = move |port, key: &RsaKey| drop(sender.send((port, key.clone())));
+            tcp::serve(&settings, tell, |_| !stopped.load(Ordering::Relaxed)).map_err(|error| error.to_string())
         })?;
-        let solo = Self { stop, thread: Some(thread) };
-        let (port, key) = ready.recv().map_err(|_| "the server did not start")??;
+        let mut solo = Self { stop, thread: Some(thread) };
+        let Ok((port, key)) = ready.recv() else {
+            solo.shutdown()?;
+            return Err("the server did not start".into());
+        };
         let cache = Settings::CACHE.into();
         Ok((solo, Settings { port, modulus: key.modulus, exponent: key.exponent, members, cache }))
+    }
+
+    /// The startup channel is gone by the time the last save can fail.
+    fn shutdown(&mut self) -> Result<(), Box<dyn Error>> {
+        if let Some(thread) = self.thread.take() {
+            self.stop.store(true, Ordering::Relaxed);
+            thread.join().map_err(|_| "the server thread panicked")??;
+        }
+        Ok(())
     }
 }
 
 impl Drop for Solo {
-    /// Waits until everything is saved.
+    /// Also stop the server if opening the window or loading the client failed.
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        if self.thread.take().is_some_and(|thread| thread.join().is_err()) {
-            eprintln!("The server ended badly");
+        if let Err(error) = self.shutdown() {
+            eprintln!("The server ended badly: {error}");
         }
     }
 }
@@ -153,7 +162,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 #[cfg(windows)]
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (_solo, settings) = if args.first().is_some_and(|arg| arg == "solo") {
+    let (solo, settings) = if args.first().is_some_and(|arg| arg == "solo") {
         let (solo, settings) = Solo::start(args.get(1).map(Path::new))?;
         (Some(solo), settings)
     } else {
@@ -161,6 +170,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         let text = fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
         (None, Settings::parse(&text).map_err(|error| format!("{path}: {error}"))?)
     };
+    play(settings)?;
+    if let Some(mut solo) = solo {
+        solo.shutdown()?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn play(settings: Settings) -> Result<(), Box<dyn Error>> {
     let Settings { port, modulus, exponent, members, cache } = settings;
     let (window, events) = windows::Window::open("RuneScape Classic", WIDTH, HEIGHT)?;
     let mut speaker = windows::Speaker::open();
@@ -193,14 +211,44 @@ fn main() -> Result<(), Box<dyn Error>> {
 mod tests {
     use super::*;
 
+    fn solo_folder() -> (PathBuf, PathBuf) {
+        let place = std::env::temp_dir().join(format!("rsc-solo-{}", rsc_host::secret()));
+        fs::create_dir(&place).unwrap();
+        let conf = place.join("solo.conf");
+        fs::write(&conf, format!("data = ../../reference/openrsc/server\naccounts = {}\n", place.display())).unwrap();
+        (place, conf)
+    }
+
+    #[test]
+    fn solo_reports_errors_before_the_server_is_ready() {
+        let (place, conf) = solo_folder();
+        fs::write(place.join("1.account.recovery"), "").unwrap();
+        let error = Solo::start(Some(&conf)).err().unwrap();
+        assert!(error.to_string().contains("1.account.recovery"), "{error}");
+        fs::remove_dir_all(place).unwrap();
+    }
+
+    /// Needs the original server in reference/. The player is pending before the first tick.
+    #[test]
+    fn solo_reports_a_failed_final_save() {
+        let (place, conf) = solo_folder();
+        let player = rsc_host::Account { username: "Oakley".into(), ..Default::default() };
+        let recovery = place.join("1.account.recovery");
+        fs::write(&recovery, player.write()).unwrap();
+        fs::create_dir(place.join("1.account")).unwrap();
+        let (mut solo, _) = Solo::start(Some(&conf)).unwrap();
+        let error = solo.shutdown().unwrap_err();
+        assert!(error.to_string().contains("1.account"), "{error}");
+        assert!(solo.thread.is_none());
+        assert_eq!(fs::read_to_string(recovery).unwrap(), player.write());
+        fs::remove_dir_all(place).unwrap();
+    }
+
     /// Needs the originals in reference/, which are not part of the repository.
     #[test]
     fn solo_lets_newcomers_in() {
-        let place = std::env::temp_dir().join(format!("rsc-solo-{}", std::process::id()));
-        fs::create_dir_all(&place).unwrap();
-        let conf = place.join("solo.conf");
-        fs::write(&conf, format!("data = ../../reference/openrsc/server\naccounts = {}\n", place.display())).unwrap();
-        let (solo, settings) = Solo::start(Some(&conf)).unwrap();
+        let (place, conf) = solo_folder();
+        let (mut solo, settings) = Solo::start(Some(&conf)).unwrap();
         let cache = Path::new("../..").join(Settings::CACHE);
         let mut game = load(settings.port, settings.modulus, settings.exponent, true, &cache).unwrap();
         let run = |game: &mut Game, ticks: u32| (0..ticks).for_each(|_| {
@@ -223,7 +271,8 @@ mod tests {
         press(&mut game, Key::Enter);
         run(&mut game, 400);
         game.close();
-        drop((game, solo));
+        drop(game);
+        solo.shutdown().unwrap();
         let saved = fs::read_to_string(place.join("1.account")).unwrap();
         assert!(saved.contains("solo") && !saved.contains("testpass"));
         assert!(saved.contains("last_ip\t127.0.0.1"), "{saved}");

@@ -36,6 +36,15 @@ logs in with whatever password you type. The finished `cache/web` holds the orig
 **As a server:** `cargo run --release -p rsc-host` reads `cache/host.conf`. The file may be empty; the settings are in
 `crates/rsc-host/src/tcp.rs`. It only takes connections from the same computer unless told otherwise.
 
+### Account saves on desktop and server
+
+Each player saves independently. A failed write is retried on the next tick with the player's latest changes.
+If a final save fails, the program exits with an error listing the affected account numbers. Look in the configured
+accounts folder (normally `cache/accounts` for the server or `cache/solo` for solo play). A file such as
+`1.account.recovery` holds the latest snapshot for player 1. Keep it alongside `1.account`. After you fix the storage
+problem, restart with the same folder. The server loads the recovery copy first and retries the save automatically.
+If it reports that the recovery copy also failed, the latest changes may be lost. Files ending in `.new` can be incomplete.
+
 ## State
 
 What has been compared and what has not is in [PLAN.md](PLAN.md). [LEDGER.md](LEDGER.md) lists how much of the
